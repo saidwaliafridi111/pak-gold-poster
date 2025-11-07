@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pak Gold Rates Auto-Poster</title>
+    
+    <!-- 
+      SETUP INSTRUCTIONS:
+      1.  Save this file as "index.html" and open it in a modern web browser (like Chrome or Firefox).
+      2.  Upload your 3 background images (1080x1080).
+      3.  Enter your MetalpriceAPI.com API key.
+      4.  Go to Facebook's Graph API Explorer:
+          - Select your app.
+          - Select "Get Page Access Token".
+          - Select your Page.
+          - Add permissions: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`.
+          - Generate the token.
+          - Click the (i) icon next to the token and click "Extend Access Token". This makes it long-lived (60 days).
+          - **IMPORTANT:** For a "never-expiring" token, you need a Business App and server-side logic. 
+            A client-side token WILL expire. For this app's purpose, use the 60-day token and just replace it every 2 months.
+      5.  Paste the Page Access Token into the form.
+      6.  Click "Save & Start".
+      7.  Leave this browser tab open. The app will check the time every 30 seconds and post automatically.
+    -->
+
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Load Google Fonts: Inter (for English) and Noto Nastaliq Urdu (for Urdu) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;800&family=Noto+Nastaliq+Urdu:wght@400;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* This class will be used on the canvas for Urdu text */
+        .urdu-font-loader {
+            font-family: 'Noto Nastaliq Urdu', serif;
+            font-weight: 700;
+        }
+        /* Simple spinner for loading states */
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top: 4px solid #fff;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* Custom file input styling */
+        .file-input-label {
+            @apply block w-full cursor-pointer rounded-md border border-gray-600 bg-gray-700 px-3 py-2 text-sm text-gray-300 shadow-sm
+                   file:mr-4 file:rounded-md file:border-0 file:bg-blue-600 file:px-4 file:py-2 file:text-sm file:font-semibold
+                   file:text-white hover:file:bg-blue-700;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen p-4 sm:p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <h1 class="text-3xl font-bold text-center mb-6 text-blue-300">
+            Pak Gold Rates Auto-Poster
+        </h1>
+
+        <!-- ====== SETUP FORM (Hides after save) ====== -->
+        <form id="setup-form" class="bg-gray-800 p-6 rounded-lg shadow-lg space-y-6">
+            <h2 class="text-xl font-semibold border-b border-gray-700 pb-2">One-Time Setup</h2>
+            
+            <!-- API Keys -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label for="api-key" class="block text-sm font-medium text-gray-300 mb-1">MetalpriceAPI Key</label>
+                    <input type="password" id="api-key" value="e924dd40a9c3cb464e3e53961cbb9114" class="w-full bg-gray-700 border border-gray-600 rounded-md px-3 py-2 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label for="fb-token" class="block text-sm font-medium text-gray-300 mb-1">Facebook Page Access Token</label>
+                    <input type="password" id="fb-token" placeholder="Paste your never-expiring token here" class="w-full bg-gray-700 border border-gray-600 rounded-md px-3 py-2 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+            </div>
+
+            <!-- Image Uploads -->
+            <div>
+                <h3 class="text-lg font-medium text-gray-300 mb-2">Background Images (1080x1080)</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label for="img-gold" class="block text-sm font-medium text-gray-300 mb-1">Gold Image</label>
+                        <input type="file" id="img-gold" accept="image/png, image/jpeg" class="file-input-label">
+                        <img id="preview-gold" class="hidden mt-2 w-20 h-20 rounded object-cover">
+                    </div>
+                    <div>
+                        <label for="img-silver" class="block text-sm font-medium text-gray-300 mb-1">Silver Image</label>
+                        <input type="file" id="img-silver" accept="image/png, image/jpeg" class="file-input-label">
+                        <img id="preview-silver" class="hidden mt-2 w-20 h-20 rounded object-cover">
+                    </div>
+                    <div>
+                        <label for="img-platinum" class="block text-sm font-medium text-gray-300 mb-1">Platinum Image</label>
+                        <input type="file" id="img-platinum" accept="image/png, image/jpeg" class="file-input-label">
+                        <img id="preview-platinum" class="hidden mt-2 w-20 h-20 rounded object-cover">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Save Button -->
+            <button type="submit" id="save-button" class="w-full flex justify-center items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-md transition duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-800">
+                <span id="save-btn-text">Save & Start Auto-Poster</span>
+            </button>
+        </form>
+
+        <!-- ====== MAIN APP (Hidden by default) ====== -->
+        <div id="app-container" class="hidden">
+            <!-- Manual Controls -->
+            <div class="bg-gray-800 p-6 rounded-lg shadow-lg mb-6">
+                <h2 class="text-xl font-semibold mb-4">Manual Controls</h2>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <button id="btn-test" class="control-button bg-gray-600 hover:bg-gray-700">
+                        <span>Generate Test Image</span>
+                    </button>
+                    <button id="btn-gold" class="control-button bg-yellow-600 hover:bg-yellow-700">
+                        <span>Post Gold Now</span>
+                    </button>
+                    <button id="btn-silver" class="control-button bg-gray-400 hover:bg-gray-500 text-gray-900">
+                        <span>Post Silver Now</span>
+                    </button>
+                    <button id="btn-platinum" class="control-button bg-blue-300 hover:bg-blue-400 text-gray-900">
+                        <span>Post Platinum Now</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Status Log -->
+            <div class="bg-gray-800 p-6 rounded-lg shadow-lg">
+                <h2 class="text-xl font-semibold mb-4">Status Log</h2>
+                <div id="status-log" class="h-80 bg-gray-900 rounded-md p-4 overflow-y-auto space-y-2 text-sm font-mono">
+                    <!-- Log entries will be added here -->
+                </div>
+            </div>
+
+            <!-- Edit Settings Button -->
+            <button id="edit-settings" class="mt-4 w-full text-center text-sm text-gray-400 hover:text-white">
+                Edit Settings
+            </button>
+        </div>
+    </div>
+
+    <!-- This hidden element is used to force the browser to load the Urdu font -->
+    <div class="urdu-font-loader" style="opacity: 0; position: absolute; z-index: -1;">.</div>
+
+<script>
+    // ====== CONSTANTS ======
+    const FB_PAGE_ID = '61583398793822';
+    const API_BASE_URL = 'https://api.metalpriceapi.com/v1/latest';
+    const FB_GRAPH_URL = `https://graph.facebook.com/v18.0/${FB_PAGE_ID}/photos`;
+    // Use a CORS proxy for the Metalprice API GET request, as it may not have client-side CORS headers.
+    const PROXY_URL = 'https://corsproxy.io/?'; 
+
+    // ====== DOM ELEMENTS ======
+    const setupForm = document.getElementById('setup-form');
+    const appContainer = document.getElementById('app-container');
+    const statusLog = document.getElementById('status-log');
+    
+    // Form Inputs
+    const apiKeyInput = document.getElementById('api-key');
+    const fbTokenInput = document.getElementById('fb-token');
+    const imgGoldInput = document.getElementById('img-gold');
+    const imgSilverInput = document.getElementById('img-silver');
+    const imgPlatinumInput = document.getElementById('img-platinum');
+    
+    // Previews
+    const previewGold = document.getElementById('preview-gold');
+    const previewSilver = document.getElementById('preview-silver');
+    const previewPlatinum = document.getElementById('preview-platinum');
+
+    // Buttons
+    const saveButton = document.getElementById('save-button');
+    const btnTest = document.getElementById('btn-test');
+    const btnGold = document.getElementById('btn-gold');
+    const btnSilver = document.getElementById('btn-silver');
+    const btnPlatinum = document.getElementById('btn-platinum');
+    const editSettingsBtn = document.getElementById('edit-settings');
+
+    // ====== STATE VARIABLES ======
+    let config = {
+        apiKey: 'e924dd40a9c3cb464e3e53961cbb9114',
+        fbToken: '',
+        imgGold: null,
+        imgSilver: null,
+        imgPlatinum: null
+    };
+    let lastPostTime = null; // To prevent duplicate posts in the same minute
+    let schedulerInterval = null;
+
+    // ====== HELPER FUNCTIONS ======
+
+    /**
+     * Logs a message to the on-screen status log.
+     * @param {string} message - The message to log.
+     * @param {string} level - 'info', 'success', or 'error'.
+     */
+    function logStatus(message, level = 'info') {
+        const timestamp = new Date().toLocaleTimeString();
+        let colorClass = 'text-gray-400';
+        if (level === 'success') {
+            colorClass = 'text-green-400';
+        } else if (level === 'error') {
+            colorClass = 'text-red-400';
+        }
+        
+        const entry = document.createElement('div');
+        entry.innerHTML = `<span class="text-blue-400">[${timestamp}]</span> <span class_="${colorClass}">${message}</span>`;
+        statusLog.appendChild(entry);
+        // Auto-scroll to bottom
+        statusLog.scrollTop = statusLog.scrollHeight;
+    }
+
+    /**
+     * Toggles a loading spinner on a button.
+     * @param {HTMLButtonElement} button - The button element.
+     * @param {boolean} isLoading - Whether to show or hide the spinner.
+     */
+    function setButtonLoading(button, isLoading) {
+        const textSpan = button.querySelector('span');
+        let spinner = button.querySelector('.spinner');
+        
+        if (isLoading) {
+            button.disabled = true;
+            textSpan.style.opacity = '0.5';
+            if (!spinner) {
+                spinner = document.createElement('div');
+                spinner.className = 'spinner';
+                button.prepend(spinner); // Add spinner
+            }
+        } else {
+            button.disabled = false;
+            textSpan.style.opacity = '1';
+            if (spinner) {
+                spinner.remove(); // Remove spinner
+            }
+        }
+    }
+
+    /**
+     * Reads an uploaded image file as a Data URL and saves it to config.
+     * @param {Event} event - The file input change event.
+     * @param {string} key - The key in the config object (e.g., 'imgGold').
+     * @param {HTMLImageElement} previewEl - The <img> element for preview.
+     */
+    function handleImageUpload(event, key, previewEl) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            config[key] = e.target.result;
+            previewEl.src = e.target.result;
+            previewEl.classList.remove('hidden');
+            logStatus(`Loaded ${key} image.`);
+        };
+        reader.onerror = () => {
+            logStatus(`Error reading ${file.name}.`, 'error');
+        };
+        reader.readAsDataURL(file);
+    }
+
+    /**
+     * Saves the current config object to localStorage.
+     */
+    function saveConfig() {
+        try {
+            localStorage.setItem('pakGoldRatesConfig', JSON.stringify(config));
+            logStatus('Configuration saved successfully.', 'success');
+        } catch (e) {
+            logStatus('Error saving config to localStorage. Are images too large?', 'error');
+            console.error(e);
+        }
+    }
+
+    /**
+     * Loads config from localStorage and updates the UI.
+     * @returns {boolean} - True if config was loaded, false otherwise.
+     */
+    function loadConfig() {
+        const savedConfig = localStorage.getItem('pakGoldRatesConfig');
+        if (savedConfig) {
+            try {
+                config = JSON.parse(savedConfig);
+                
+                // Populate form (for "Edit Settings")
+                apiKeyInput.value = config.apiKey;
+                fbTokenInput.value = config.fbToken;
+                
+                // Show previews
+                if (config.imgGold) {
+                    previewGold.src = config.imgGold;
+                    previewGold.classList.remove('hidden');
+                }
+                if (config.imgSilver) {
+                    previewSilver.src = config.imgSilver;
+                    previewSilver.classList.remove('hidden');
+                }
+                if (config.imgPlatinum) {
+                    previewPlatinum.src = config.imgPlatinum;
+                    previewPlatinum.classList.remove('hidden');
+                }
+                
+                // If config is complete, switch to app view
+                if (config.apiKey && config.fbToken && config.imgGold && config.imgSilver && config.imgPlatinum) {
+                    setupForm.classList.add('hidden');
+                    appContainer.classList.remove('hidden');
+                    logStatus('Saved configuration loaded.');
+                    return true;
+                } else {
+                    logStatus('Partial config found. Please complete setup.');
+                }
+            } catch (e) {
+                logStatus('Failed to parse saved config.', 'error');
+                localStorage.removeItem('pakGoldRatesConfig');
+            }
+        } else {
+            logStatus('No saved configuration found. Please complete the setup.');
+        }
+        return false;
+    }
+
+    /**
+     * Gets the current time and date in Pakistan (Asia/Karachi).
+     * @returns {object} - { hours, minutes, dateString, timeString }
+     */
+    function getCurrentPktTime() {
+        const options = { timeZone: 'Asia/Karachi' };
+        
+        // Get components separately to avoid locale parsing issues
+        const timeStr = new Date().toLocaleTimeString('en-US', { ...options, hour12: false, hour: '2-digit', minute: '2-digit' });
+        const dateStr = new Date().toLocaleDateString('en-US', { ...options, year: 'numeric', month: 'long', day: 'numeric' });
+        const friendlyTimeStr = new Date().toLocaleTimeString('en-US', { ...options, hour: '2-digit', minute: '2-digit', hour12: true });
+
+        const [hours, minutes] = timeStr.split(':').map(Number);
+        
+        return {
+            hours,
+            minutes,
+            dateString: dateStr,
+            timeString: friendlyTimeStr
+        };
+    }
+
+    // ====== CORE LOGIC ======
+
+    /**
+     * Fetches prices from MetalpriceAPI.
+     * @returns {Promise<object>} - The API response data.
+     */
+    async function fetchPrices() {
+        logStatus('Fetching latest metal prices...');
+        const apiUrl = `${API_BASE_URL}?api_key=${config.apiKey}&base=USD&currencies=PKR&metals=XAU,XAG,XPT`;
+        // Use proxy to avoid client-side CORS issues
+        const fetchUrl = `${PROXY_URL}${encodeURIComponent(apiUrl)}`;
+
+        try {
+            const response = await fetch(fetchUrl);
+            if (!response.ok) {
+                throw new Error(`API request failed with status ${response.status}`);
+            }
+            const data = await response.json();
+            if (!data.success) {
+                throw new Error(`API Error: ${data.error?.message || 'Unknown error'}`);
+            }
+            logStatus('Prices fetched successfully.', 'success');
+            return data.rates;
+        } catch (error) {
+            logStatus(`Failed to fetch prices: ${error.message}`, 'error');
+            console.error(error);
+            throw error; // Re-throw to stop the posting logic
+        }
+    }
+
+    /**
+     * Calculates the price per tola from price per oz.
+     * @param {number} ozPrice - Price per Ounce in PKR.
+     * @returns {string} - Formatted price string (e.g., "2,50,000").
+     */
+    function calculateTolaPrice(ozPrice) {
+        // 1 Tola = 11.6638038 Grams
+        // 1 Ounce = 31.1034768 Grams
+        const pricePerGram = ozPrice / 31.1034768;
+        const pricePerTola = pricePerGram * 11.6638038;
+        // Format to whole number with 'en-IN' locale (lakhs, crores)
+        return Math.round(pricePerTola).toLocaleString('en-IN');
+    }
+
+    /**
+     * Generates the post image on a canvas.
+     * @param {string} metalType - 'Gold', 'Silver', or 'Platinum'.
+     * @param {string} priceString - The formatted price string.
+     * @param {string} dateTimeString - The formatted date/time string.
+     * @returns {Promise<{blob: Blob, dataUrl: string}>} - The image blob and data URL.
+     */
+    function generateImage(metalType, priceString, dateTimeString) {
+        return new Promise((resolve, reject) => {
+            logStatus(`Generating ${metalType} image...`);
+            
+            const canvas = document.createElement('canvas');
+            canvas.width = 1080;
+            canvas.height = 1080;
+            const ctx = canvas.getContext('2d');
+
+            const bg = new Image();
+            bg.onload = () => {
+                try {
+                    // 1. Draw Background
+                    ctx.drawImage(bg, 0, 0, 1080, 1080);
+
+                    // 2. Set up text
+                    const metalNames = {
+                        'Gold': 'سونے',
+                        'Silver': 'چاندی',
+                        'Platinum': 'پلاٹینم'
+                    };
+                    const urduName = metalNames[metalType] || ' دھات';
+                    
+                    // 3. Draw Urdu Text (Left)
+                    ctx.font = '700 64px "Noto Nastaliq Urdu"';
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.textAlign = 'left';
+                    ctx.fillText(`آج کا ${urduName} کی قیمت: `, 50, 1080 - 100);
+
+                    // 4. Draw Urdu Text (Right)
+                    ctx.font = '700 64px "Noto Nastaliq Urdu"';
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.textAlign = 'right';
+                    ctx.fillText(" روپے فی تولہ", 1080 - 50, 1080 - 100);
+
+                    // 5. Draw Price (Center, Yellow)
+                    ctx.font = '800 80px "Inter"'; // Use bold Inter for numbers
+                    ctx.fillStyle = '#FFFF00';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(priceString, 1080 / 2, 1080 - 90); // Y-pos adjusted to fit
+
+                    // 6. Draw Date/Time
+                    ctx.font = '400 24px "Inter"';
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.textAlign = 'left';
+                    ctx.fillText(dateTimeString, 50, 1080 - 50);
+
+                    logStatus('Image generated successfully.', 'success');
+                    
+                    // 7. Resolve with Blob and Data URL
+                    canvas.toBlob((blob) => {
+                        resolve({
+                            blob: blob,
+                            dataUrl: canvas.toDataURL('image/png')
+                        });
+                    }, 'image/png');
+
+                } catch (e) {
+                    logStatus(`Canvas drawing error: ${e.message}`, 'error');
+                    reject(e);
+                }
+            };
+            bg.onerror = (e) => {
+                logStatus(`Failed to load background image for ${metalType}.`, 'error');
+                reject(new Error('Background image load error.'));
+            };
+            
+            // Set the correct background image source from config
+            let imgSrc;
+            if (metalType === 'Gold') imgSrc = config.imgGold;
+            else if (metalType === 'Silver') imgSrc = config.imgSilver;
+            else if (metalType === 'Platinum') imgSrc = config.imgPlatinum;
+
+            if (!imgSrc) {
+                reject(new Error(`Background image for ${metalType} is not loaded.`));
+                return;
+            }
+            bg.src = imgSrc;
+        });
+    }
+
+    /**
+     * Posts the generated image blob to the Facebook Page.
+     * @param {Blob} blob - The image blob.
+     * @param {string} message - The post caption.
+     * @returns {Promise<object>} - The Facebook API response.
+     */
+    async function postToFacebook(blob, message) {
+        logStatus('Uploading image to Facebook...');
+        
+        const formData = new FormData();
+        formData.append('source', blob, 'post.png');
+        formData.append('message', message);
+        formData.append('access_token', config.fbToken);
+
+        try {
+            const response = await fetch(FB_GRAPH_URL, {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await response.json();
+            
+            if (!response.ok || data.error) {
+                throw new Error(data.error?.message || `Facebook API error: ${response.status}`);
+            }
+            
+            logStatus(`Successfully posted to Facebook. Post ID: ${data.id}`, 'success');
+            return data;
+        } catch (error) {
+            logStatus(`Facebook post failed: ${error.message}`, 'error');
+            console.error(error);
+            throw error; // Re-throw to be caught by runPostLogic
+        }
+    }
+
+    /**
+     * Main function to run the entire post sequence.
+     * @param {string} metalType - 'Gold', 'Silver', or 'Platinum'.
+     * @param {string} fullDateTimeString - The full date/time string for the post.
+     * @param {HTMLButtonElement} [button] - Optional button to show loading state.
+     */
+    async function runPostLogic(metalType, fullDateTimeString, button = null) {
+        if (button) setButtonLoading(button, true);
+        
+        try {
+            // 1. Fetch Prices
+            const rates = await fetchPrices();
+            
+            let ozPrice, metalKey;
+            if (metalType === 'Gold') { metalKey = 'XAU'; }
+            else if (metalType === 'Silver') { metalKey = 'XAG'; }
+            else { metalKey = 'XPT'; }
+            
+            ozPrice = rates[metalKey];
+            if (!ozPrice) {
+                throw new Error(`Price for ${metalType} ( ${metalKey} ) not found in API response.`);
+            }
+
+            // 2. Calculate Price
+            const tolaPrice = calculateTolaPrice(ozPrice);
+            logStatus(`${metalType} price per tola (PKR): ${tolaPrice}`);
+
+            // 3. Generate Image
+            const { blob } = await generateImage(metalType, tolaPrice, fullDateTimeString);
+
+            // 4. Create Post Message
+            const postMessage = `آج کا ${metalNames[metalType]} کی قیمت: ${tolaPrice} روپے فی تولہ\n\nDate: ${fullDateTimeString}`;
+
+            // 5. Post to Facebook
+            await postToFacebook(blob, postMessage);
+
+        } catch (error) {
+            logStatus(`Failed to complete ${metalType} post: ${error.message}`, 'error');
+        } finally {
+            if (button) setButtonLoading(button, false);
+        }
+    }
+
+    // ====== SCHEDULER ======
+
+    /**
+     * Checks the time and triggers posts if it matches the schedule.
+     */
+    function checkSchedule() {
+        const { hours, minutes, dateString, timeString } = getCurrentPktTime();
+        const now = `${hours}:${minutes}`;
+
+        // Prevent running multiple times in the same minute
+        if (now === lastPostTime) return;
+
+        let metalToPost = null;
+        let scheduledTime = '';
+
+        if (hours === 11 && minutes === 0) {
+            metalToPost = 'Gold';
+            scheduledTime = '11:00 AM';
+        } else if (hours === 14 && minutes === 0) {
+            metalToPost = 'Silver';
+            scheduledTime = '02:00 PM';
+        } else if (hours === 19 && minutes === 0) {
+            metalToPost = 'Platinum';
+            scheduledTime = '07:00 PM';
+        }
+        
+        // Reset flag if we've moved to a new minute
+        if (now !== lastPostTime) {
+            lastPostTime = null;
+        }
+
+        if (metalToPost && !lastPostTime) {
+            logStatus(`Scheduled time hit: ${scheduledTime}. Triggering post for ${metalToPost}.`, 'info');
+            lastPostTime = now; // Set flag
+            
+            const fullDateTimeString = `${dateString} - ${timeString}`;
+            runPostLogic(metalToPost, fullDateTimeString);
+        }
+    }
+
+    /**
+     * Starts the 30-second interval timer.
+     */
+    function startScheduler() {
+        if (schedulerInterval) {
+            clearInterval(schedulerInterval);
+        }
+        logStatus('Auto-poster scheduler started. Checking time every 30 seconds.');
+        logStatus(`Waiting for 11:00 AM, 02:00 PM, or 07:00 PM (Pakistan Time).`);
+        
+        // Run once on start to check, then set interval
+        checkSchedule();
+        schedulerInterval = setInterval(checkSchedule, 30000); // 30 seconds
+    }
+
+    // ====== EVENT LISTENERS & INITIALIZATION ======
+
+    /**
+     * Loads required fonts before starting the app.
+     */
+    async function initializeApp() {
+        try {
+            // Load fonts needed for canvas. This is crucial.
+            await document.fonts.load('700 64px "Noto Nastaliq Urdu"');
+            await document.fonts.load('800 80px "Inter"');
+            await document.fonts.load('400 24px "Inter"');
+            logStatus('Fonts loaded and ready.');
+        } catch (e) {
+            logStatus('Error loading fonts. Canvas text may not render correctly.', 'error');
+            console.error('Font load error:', e);
+        }
+
+        // --- Bind Setup Form Listeners ---
+        imgGoldInput.onchange = (e) => handleImageUpload(e, 'imgGold', previewGold);
+        imgSilverInput.onchange = (e) => handleImageUpload(e, 'imgSilver', previewSilver);
+        imgPlatinumInput.onchange = (e) => handleImageUpload(e, 'imgPlatinum', previewPlatinum);
+
+        setupForm.onsubmit = (e) => {
+            e.preventDefault();
+            config.apiKey = apiKeyInput.value;
+            config.fbToken = fbTokenInput.value;
+            
+            if (!config.apiKey || !config.fbToken) {
+                logStatus('Please fill in both API Key and Facebook Token.', 'error');
+                return;
+            }
+            if (!config.imgGold || !config.imgSilver || !config.imgPlatinum) {
+                logStatus('Please upload all 3 background images.', 'error');
+                return;
+            }
+
+            saveConfig();
+            setupForm.classList.add('hidden');
+            appContainer.classList.remove('hidden');
+            startScheduler();
+        };
+
+        // --- Bind App Button Listeners ---
+        btnTest.onclick = async () => {
+            setButtonLoading(btnTest, true);
+            const { dateString, timeString } = getCurrentPktTime();
+            try {
+                const { dataUrl } = await generateImage('Gold', '2,50,000', `${dateString} - ${timeString} (TEST)`);
+                // Open image in new tab
+                window.open(dataUrl, '_blank');
+            } catch (e) {
+                logStatus(`Test image generation failed: ${e.message}`, 'error');
+            }
+            setButtonLoading(btnTest, false);
+        };
+
+        const metalNames = {
+            'Gold': 'سونے',
+            'Silver': 'چاندی',
+            'Platinum': 'پلاٹینم'
+        };
+
+        btnGold.onclick = () => {
+            const { dateString, timeString } = getCurrentPktTime();
+            runPostLogic('Gold', `${dateString} - ${timeString} (Manual Post)`, btnGold);
+        };
+        btnSilver.onclick = () => {
+            const { dateString, timeString } = getCurrentPktTime();
+            runPostLogic('Silver', `${dateString} - ${timeString} (Manual Post)`, btnSilver);
+        };
+        btnPlatinum.onclick = () => {
+            const { dateString, timeString } = getCurrentPktTime();
+            runPostLogic('Platinum', `${dateString} - ${timeString} (Manual Post)`, btnPlatinum);
+        };
+
+        editSettingsBtn.onclick = () => {
+            if (schedulerInterval) {
+                clearInterval(schedulerInterval);
+                logStatus('Scheduler stopped. Please re-save to restart.');
+            }
+            appContainer.classList.add('hidden');
+            setupForm.classList.remove('hidden');
+        };
+
+        // --- Load Config and Start ---
+        const configLoaded = loadConfig();
+        if (configLoaded) {
+            startScheduler();
+        }
+    }
+
+    // Start the application after all fonts and resources are loaded
+    window.onload = initializeApp;
+
+</script>
+</body>
+</html>
